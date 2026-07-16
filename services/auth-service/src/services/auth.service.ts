@@ -59,41 +59,9 @@ export const userRegistrationService = async (
     return account;
   });
 
-  const otp = generateOTP(6);
-  const otpHash = hashValue(otp);
-  const otpSessionId = generateRandomString(20);
+  // ACCOUNT_CREATED EVENT
 
-  console.log(otp);
-  await RedisClient.getInstance().set(
-    redisKeys.otpSession(otpSessionId),
-    JSON.stringify({
-      otpHash,
-      accountId: account.id,
-    }),
-    "EX",
-    config.EMAIL_OTP_TTL_SEC,
-  );
-
-  await RedisClient.getInstance().set(
-    redisKeys.otpAttempts(otpSessionId),
-    String(0),
-    "EX",
-    config.EMAIL_OTP_TTL_SEC,
-  );
-
-  await RedisClient.getInstance().set(
-    redisKeys.otpRequests(account.id),
-    String(1),
-    "EX",
-    config.EMAIL_OTP_REQUESTS_TTL,
-  );
-
-  await RedisClient.getInstance().set(
-    redisKeys.otpCooldown(account.id),
-    "1",
-    "EX",
-    config.EMAIL_OTP_COOLDOWN_TTL_SEC,
-  );
+  const otpSessionId = await sendOTPService(account.email);
 
   return otpSessionId;
 };
@@ -221,6 +189,8 @@ export const verifyEmailService = async (otpSessionId: string, otp: string) => {
     redisKeys.otpSession(otpSessionId),
     redisKeys.otpAttempts(otpSessionId),
   );
+
+  // EMAIL_VERIFIED + WELCOME_EMAIL EVENT
 
   return {
     accessToken,
@@ -397,13 +367,136 @@ export const googleLoginService = async (googleIdToken: string) => {
   };
 };
 
-export const resendOTPService = () => {};
-
-export const forgotPasswordService = async (email: string) => {
+export const sendOTPService = async (email: string) => {
   const account = await findAccountByEmail(email);
-  // Send new OTP/Password reset link
+  const redis = RedisClient.getInstance();
+
+  const inCooldown = await redis.get(redisKeys.otpCooldown(account.id));
+  if (inCooldown) {
+    throw new BadRequestError(
+      `Please try after ${inCooldown}`,
+      "COOLDOWN_ERROR",
+      { cooldown: inCooldown },
+    );
+  }
+
+  const requests = await redis.get(redisKeys.otpRequests(account.id));
+  if (requests !== null && Number(requests) >= config.MAX_OTP_REQUESTS) {
+    throw new RateLimitError("Too Many OTP Requests.Please try later");
+  }
+
+  const otp = generateOTP(6);
+  const otpHash = hashValue(otp);
+  const otpSessionId = generateRandomString(20);
+
+  console.log(otp);
+  await redis.set(
+    redisKeys.otpSession(otpSessionId),
+    JSON.stringify({
+      otpHash,
+      accountId: account.id,
+    }),
+    "EX",
+    config.EMAIL_OTP_TTL_SEC,
+  );
+
+  await redis.set(
+    redisKeys.otpAttempts(otpSessionId),
+    String(0),
+    "EX",
+    config.EMAIL_OTP_TTL_SEC,
+  );
+
+  if (requests === null) {
+    await redis.set(
+      redisKeys.otpRequests(account.id),
+      String(1),
+      "EX",
+      config.EMAIL_OTP_REQUESTS_TTL,
+    );
+  } else {
+    await redis.incr(redisKeys.otpRequests(account.id));
+  }
+
+  await redis.set(
+    redisKeys.otpCooldown(account.id),
+    "1",
+    "EX",
+    config.EMAIL_OTP_COOLDOWN_TTL_SEC,
+  );
+
+  // SEND_OTP EVENT
+
+  return otpSessionId;
+};
+
+export const verifyOTPService = async (otpSessionId: string, otp: string) => {
+  const redis = RedisClient.getInstance();
+
+  const otpSession = await redis.get(redisKeys.otpSession(otpSessionId));
+
+  if (!otpSession) {
+    throw new BadRequestError("Invalid OTP session or OTP expired.");
+  }
+
+  const sessionPayload: {
+    accountId: string;
+    otpHash: string;
+  } = JSON.parse(otpSession);
+
+  const attempts = Number(await redis.get(redisKeys.otpAttempts(otpSessionId)));
+
+  if (attempts >= config.MAX_OTP_ATTEMPTS) {
+    throw new RateLimitError(
+      "Too many failed verification attempts. Please try agin later.",
+    );
+  }
+
+  if (hashValue(otp) !== sessionPayload.otpHash) {
+    await redis.incr(redisKeys.otpAttempts(otpSessionId));
+
+    throw new BadRequestError("Invalid OTP.");
+  }
+
+  await redis.del(
+    redisKeys.otpSession(otpSessionId),
+    redisKeys.otpAttempts(otpSessionId),
+  );
 
   return;
 };
 
-export const resetPasswordService = async () => {};
+export const forgotPasswordService = async (email: string) => {
+  const account = await findAccountByEmail(email);
+  await sendOTPService(account.email);
+  return;
+};
+
+export const resetPasswordService = async (
+  email: string,
+  password: string,
+  otpSessionId: string,
+  otp: string,
+) => {
+  const [account] = await db
+    .select()
+    .from(accounts)
+    .where(eq(accounts.email, email));
+
+  if (!account) {
+    throw new AuthError("Email doesn't exist");
+  }
+
+  await verifyOTPService(otpSessionId, otp);
+
+  const passwordHash = await bcrypt.hash(password, 10);
+  await db
+    .update(accounts)
+    .set({
+      passwordHash,
+    })
+    .where(eq(accounts.email, email));
+
+  // PASSWORD_UPDATED EVENT
+  return;
+};

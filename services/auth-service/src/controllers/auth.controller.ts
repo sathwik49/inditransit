@@ -2,17 +2,22 @@ import { NextFunction, Request, Response } from "express";
 import { asyncHandler } from "../middleware/asyncHandler.js";
 import { z } from "zod";
 import {
+  emailSchema,
+  passwordSchema,
   userLoginSchema,
   userRegistrationSchema,
 } from "../validations/auth.validation.js";
 import {
   forgotPasswordService,
   googleLoginService,
+  sendOTPService,
   rotateRefreshTokenService,
   userLoginService,
   userLogoutService,
   userRegistrationService,
   verifyEmailService,
+  verifyOTPService,
+  resetPasswordService,
 } from "../services/auth.service.js";
 import { AuthError, BadRequestError, ValidationError } from "../utils/error.js";
 import { config } from "../config/config.js";
@@ -213,7 +218,62 @@ export const googleLoginController = asyncHandler(
 );
 
 export const resendOTPController = asyncHandler(
-  async (req: Request, res: Response, next: NextFunction) => {},
+  async (req: Request, res: Response, next: NextFunction) => {
+    const { email } = req.body;
+    const validation = z.safeParse(emailSchema, email);
+    if (!validation.success) {
+      throw new ValidationError("Invalid Email Format");
+    }
+    const otpSessionId = await sendOTPService(email);
+
+    res.cookie(config.OTP_SESSION_COOKIE_KEY, otpSessionId, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: config.NODE_ENV === "production",
+      expires: new Date(
+        Date.now() + parseInt(config.OTP_SESSION_COOKIE_EXPIRY_MIN) * 60 * 1000,
+      ),
+    });
+
+    return res.status(200).json(
+      buildResponse({
+        success: true,
+        message: "OTP Sent",
+        details: null,
+        code: null,
+      }),
+    );
+  },
+);
+
+export const verifyOTPController = asyncHandler(
+  async (req: Request, res: Response, next: NextFunction) => {
+    const { otp } = req.body;
+    if (!otp || otp.length !== 6 || typeof otp !== "string") {
+      throw new ValidationError("Invalid OTP");
+    }
+
+    const otpSessionId = req.cookies[config.OTP_SESSION_COOKIE_KEY];
+    if (!otpSessionId) {
+      throw new BadRequestError(
+        "Invalid OTP Session.Please request another OTP.",
+      );
+    }
+
+    await verifyOTPService(otpSessionId, otp);
+
+    return res
+      .clearCookie(config.OTP_SESSION_COOKIE_KEY)
+      .status(200)
+      .json(
+        buildResponse({
+          success: true,
+          message: "OTP Verified",
+          details: null,
+          code: null,
+        }),
+      );
+  },
 );
 
 export const forgotPasswordController = asyncHandler(
@@ -234,5 +294,42 @@ export const forgotPasswordController = asyncHandler(
 );
 
 export const resetPasswordController = asyncHandler(
-  async (req: Request, res: Response, next: NextFunction) => {},
+  async (req: Request, res: Response, next: NextFunction) => {
+    const { password, email } = req.body;
+    const validation = z
+      .object({
+        email: emailSchema,
+        password: passwordSchema,
+      })
+      .safeParse(req.body);
+
+    if (!validation.success) {
+      throw validation.error;
+    }
+    const { otp } = req.body;
+    if (!otp || otp.length !== 6 || typeof otp !== "string") {
+      throw new ValidationError("Invalid OTP");
+    }
+
+    const otpSessionId = req.cookies[config.OTP_SESSION_COOKIE_KEY];
+    if (!otpSessionId) {
+      throw new BadRequestError(
+        "Invalid OTP Session.Please request another OTP.",
+      );
+    }
+
+    await resetPasswordService(email, password, otpSessionId, otp);
+
+    return res
+      .status(200)
+      .clearCookie(config.OTP_SESSION_COOKIE_KEY)
+      .json(
+        buildResponse({
+          success: true,
+          message: "Password updated successfully",
+          details: null,
+          code: null,
+        }),
+      );
+  },
 );
