@@ -246,35 +246,35 @@ export const resendOTPController = asyncHandler(
   },
 );
 
-export const verifyOTPController = asyncHandler(
-  async (req: Request, res: Response, next: NextFunction) => {
-    const { otp } = req.body;
-    if (!otp || otp.length !== 6 || typeof otp !== "string") {
-      throw new ValidationError("Invalid OTP");
-    }
+// export const verifyOTPController = asyncHandler(
+//   async (req: Request, res: Response, next: NextFunction) => {
+//     const { otp } = req.body;
+//     if (!otp || otp.length !== 6 || typeof otp !== "string") {
+//       throw new ValidationError("Invalid OTP");
+//     }
 
-    const otpSessionId = req.cookies[config.OTP_SESSION_COOKIE_KEY];
-    if (!otpSessionId) {
-      throw new BadRequestError(
-        "Invalid OTP Session.Please request another OTP.",
-      );
-    }
+//     const otpSessionId = req.cookies[config.OTP_SESSION_COOKIE_KEY];
+//     if (!otpSessionId) {
+//       throw new BadRequestError(
+//         "Invalid OTP Session.Please request another OTP.",
+//       );
+//     }
 
-    await verifyOTPService(otpSessionId, otp);
+//     await verifyOTPService(otpSessionId, otp);
 
-    return res
-      .clearCookie(config.OTP_SESSION_COOKIE_KEY)
-      .status(200)
-      .json(
-        buildResponse({
-          success: true,
-          message: "OTP Verified",
-          details: null,
-          code: null,
-        }),
-      );
-  },
-);
+//     return res
+//       .clearCookie(config.OTP_SESSION_COOKIE_KEY)
+//       .status(200)
+//       .json(
+//         buildResponse({
+//           success: true,
+//           message: "OTP Verified",
+//           details: null,
+//           code: null,
+//         }),
+//       );
+//   },
+// );
 
 export const forgotPasswordController = asyncHandler(
   async (req: Request, res: Response, next: NextFunction) => {

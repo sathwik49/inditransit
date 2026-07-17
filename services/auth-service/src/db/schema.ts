@@ -42,7 +42,9 @@ export const accountProviders = pgTable(
     providerId: text("providerId").notNull(),
     accountId: uuid("account_id")
       .notNull()
-      .references(() => accounts.id),
+      .references(() => accounts.id, {
+        onDelete: "cascade",
+      }),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },

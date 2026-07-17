@@ -31,13 +31,14 @@ app.use(errorHandler);
 async function startServer() {
   try {
     RedisClient.getInstance();
+    producer.on("producer.connect", () =>
+      logger.info("Connected to Kafka Server"),
+    );
     await connectProducer();
     app.listen(config.PORT, () => {
       logger.info(`${config.SERVICE_NAME} is running on port ${config.PORT}`);
     });
-    producer.on("producer.connect", () =>
-      logger.info("Connected to Kafka Server"),
-    );
+    
   } catch (error) {
     logger.error(error);
     await RedisClient.getInstance().quit(() =>

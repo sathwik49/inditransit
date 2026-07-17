@@ -62,20 +62,20 @@ export const userRegistrationService = async (
     return account;
   });
 
-  producer.send({
-    topic: topics.USERS,
-    messages: [
-      {
-        value: JSON.stringify({
-          event: events.ACCOUNT_CREATED,
-          payload: {
-            accountId: account.id,
-            name,
-          },
-        }),
-      },
-    ],
-  });
+  // await producer.send({
+  //   topic: topics.USERS,
+  //   messages: [
+  //     {
+  //       value: JSON.stringify({
+  //         event: events.ACCOUNT_CREATED,
+  //         payload: {
+  //           accountId: account.id,
+  //           name,
+  //         },
+  //       }),
+  //     },
+  //   ],
+  // });
 
   const otpSessionId = await sendOTPService(account.email, name);
 
@@ -208,7 +208,7 @@ export const verifyEmailService = async (otpSessionId: string, otp: string) => {
   );
 
   // WELCOME_EMAIL EVENT
-  producer.send({
+  await producer.send({
     topic: topics.NOTIFICATIONS,
     messages: [
       {
@@ -284,7 +284,7 @@ export const rotateRefreshTokenService = async (refreshToken: string) => {
       .where(
         and(
           eq(refreshTokens.tokenHash, oldRefreshTokenHash),
-          eq(accounts.id, accountId),
+          eq(refreshTokens.accountId, accountId),
         ),
       );
 
@@ -457,7 +457,7 @@ export const sendOTPService = async (email: string, name?: string) => {
   );
 
   // SEND_OTP EVENT
-  producer.send({
+  await producer.send({
     topic: topics.NOTIFICATIONS,
     messages: [
       {
@@ -543,7 +543,7 @@ export const resetPasswordService = async (
     .where(eq(accounts.email, email));
 
   // PASSWORD_UPDATED EVENT
-  producer.send({
+  await producer.send({
     topic: topics.NOTIFICATIONS,
     messages: [
       {

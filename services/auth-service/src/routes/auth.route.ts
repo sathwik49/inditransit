@@ -9,7 +9,7 @@ import {
   userLogoutController,
   userRegistrationController,
   verifyEmailController,
-  verifyOTPController,
+  // verifyOTPController,
 } from "../controllers/auth.controller.js";
 import { verifyAuth } from "../middleware/verifyAuth.js";
 
@@ -22,7 +22,7 @@ router.post("/verify-email", verifyEmailController);
 router.post("/refresh-token", rotateRefreshTokenController);
 router.post("/logout", verifyAuth, userLogoutController);
 router.post("/resend-otp", resendOTPController);
-router.post("/verify-otp", verifyOTPController);
+// router.post("/verify-otp", verifyOTPController);
 router.post("/forgot-password", forgotPasswordController);
 router.post("/reset-password", resetPasswordController);
 
