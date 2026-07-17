@@ -9,6 +9,7 @@ import { reqLogHandler } from "./middleware/reqLogger.js";
 import RedisClient from "./config/redis.js";
 import { logger } from "./utils/logger.js";
 import routes from "./routes/auth.route.js";
+import producer, { connectProducer } from "./kafka/producer.js";
 
 const app = express();
 
@@ -27,17 +28,24 @@ app.use(routes);
 
 app.use(errorHandler);
 
-function startServer() {
-  RedisClient.getInstance();
-  const server = app.listen(config.PORT, () => {
-    logger.info(`${config.SERVICE_NAME} is running on port ${config.PORT}`);
-  });
-
-  server.on("error", async (err) => {
-    logger.error(err);
-    await RedisClient.getInstance().quit();
+async function startServer() {
+  try {
+    RedisClient.getInstance();
+    await connectProducer();
+    app.listen(config.PORT, () => {
+      logger.info(`${config.SERVICE_NAME} is running on port ${config.PORT}`);
+    });
+    producer.on("producer.connect", () =>
+      logger.info("Connected to Kafka Server"),
+    );
+  } catch (error) {
+    logger.error(error);
+    await RedisClient.getInstance().quit(() =>
+      logger.info("Disconnected from Redis Server"),
+    );
+    await producer.disconnect();
     process.exit(1);
-  });
+  }
 }
 
 startServer();

@@ -24,6 +24,9 @@ import { config } from "../config/config.js";
 import { redisKeys } from "../utils/redisKeys.js";
 import { getTokens, verifyRefreshToken } from "../utils/tokens.js";
 import { verifyGoogleIdToken } from "../utils/google.js";
+import producer from "../kafka/producer.js";
+import { topics } from "../kafka/topics.js";
+import { events } from "../kafka/events.js";
 
 export const userRegistrationService = async (
   data: UserRegistrationSchemaType,
@@ -59,9 +62,22 @@ export const userRegistrationService = async (
     return account;
   });
 
-  // ACCOUNT_CREATED EVENT
+  producer.send({
+    topic: topics.USERS,
+    messages: [
+      {
+        value: JSON.stringify({
+          event: events.ACCOUNT_CREATED,
+          payload: {
+            accountId: account.id,
+            name,
+          },
+        }),
+      },
+    ],
+  });
 
-  const otpSessionId = await sendOTPService(account.email);
+  const otpSessionId = await sendOTPService(account.email, name);
 
   return otpSessionId;
 };
@@ -132,6 +148,7 @@ export const verifyEmailService = async (otpSessionId: string, otp: string) => {
   const sessionPayload: {
     accountId: string;
     otpHash: string;
+    name: string;
   } = JSON.parse(otpSession);
 
   const [account] = await db
@@ -190,7 +207,20 @@ export const verifyEmailService = async (otpSessionId: string, otp: string) => {
     redisKeys.otpAttempts(otpSessionId),
   );
 
-  // EMAIL_VERIFIED + WELCOME_EMAIL EVENT
+  // WELCOME_EMAIL EVENT
+  producer.send({
+    topic: topics.NOTIFICATIONS,
+    messages: [
+      {
+        value: JSON.stringify({
+          event: events.WELCOME_MAIL,
+          payload: {
+            name: sessionPayload.name,
+          },
+        }),
+      },
+    ],
+  });
 
   return {
     accessToken,
@@ -367,7 +397,7 @@ export const googleLoginService = async (googleIdToken: string) => {
   };
 };
 
-export const sendOTPService = async (email: string) => {
+export const sendOTPService = async (email: string, name?: string) => {
   const account = await findAccountByEmail(email);
   const redis = RedisClient.getInstance();
 
@@ -395,6 +425,7 @@ export const sendOTPService = async (email: string) => {
     JSON.stringify({
       otpHash,
       accountId: account.id,
+      name,
     }),
     "EX",
     config.EMAIL_OTP_TTL_SEC,
@@ -426,6 +457,20 @@ export const sendOTPService = async (email: string) => {
   );
 
   // SEND_OTP EVENT
+  producer.send({
+    topic: topics.NOTIFICATIONS,
+    messages: [
+      {
+        value: JSON.stringify({
+          event: events.SEND_OTP,
+          payload: {
+            otp,
+            email,
+          },
+        }),
+      },
+    ],
+  });
 
   return otpSessionId;
 };
@@ -498,5 +543,18 @@ export const resetPasswordService = async (
     .where(eq(accounts.email, email));
 
   // PASSWORD_UPDATED EVENT
+  producer.send({
+    topic: topics.NOTIFICATIONS,
+    messages: [
+      {
+        value: JSON.stringify({
+          event: events.PASSWORD_UPDATED,
+          payload: {
+            email,
+          },
+        }),
+      },
+    ],
+  });
   return;
 };
