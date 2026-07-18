@@ -1,6 +1,11 @@
 import { and, eq, not } from "drizzle-orm";
 import { db } from "../config/db.js";
-import { accountProviders, accounts, refreshTokens } from "../db/schema.js";
+import {
+  accountProviders,
+  accounts,
+  outboxEvents,
+  refreshTokens,
+} from "../db/schema.js";
 import {
   UserRegistrationSchemaType,
   UserLoginSchemaType,
@@ -43,30 +48,99 @@ export const userRegistrationService = async (
 
   const passwordHash = await bcrypt.hash(password, 10);
 
-  const account = await db.transaction(async (tx) => {
-    let [account] = await tx
-      .insert(accounts)
-      .values({
-        email,
-        lastLogin: new Date(),
-        passwordHash,
-        status: "ACTIVE",
-      })
-      .returning();
-    await tx.insert(accountProviders).values({
-      accountId: account.id,
-      provider: "EMAIL",
-      providerId: account.email,
-    });
-    return account;
-  });
+  const { otpSessionId, otpHash, account } = await db.transaction(
+    async (tx) => {
+      let [account] = await tx
+        .insert(accounts)
+        .values({
+          email,
+          lastLogin: new Date(),
+          passwordHash,
+          status: "ACTIVE",
+        })
+        .returning();
+      await tx.insert(accountProviders).values({
+        accountId: account.id,
+        provider: "EMAIL",
+        providerId: account.email,
+      });
 
-  const otpSessionId = await sendOTPService(account.email, name);
+      await tx.insert(outboxEvents).values({
+        topic: TOPICS.USER,
+        event_name: EVENTS.USERS.ACCOUNT_CREATED,
+        aggregateId: account.id,
+        payload: JSON.stringify({
+          event: EVENTS.USERS.ACCOUNT_CREATED,
+          payload: {
+            name,
+            email: account.email,
+            accountId: account.id,
+          },
+        }),
+      });
+
+      const otp = generateOTP(6);
+      const otpHash = hashValue(otp);
+      const otpSessionId = generateRandomString(20);
+
+      console.log(otp);
+
+      await tx.insert(outboxEvents).values({
+        topic: TOPICS.NOTIFICATION,
+        event_name: EVENTS.NOTIFICATIONS.SEND_OTP,
+        aggregateId: account.id,
+        payload: JSON.stringify({
+          event: EVENTS.NOTIFICATIONS.SEND_OTP,
+          payload: {
+            email: account.email,
+            otp,
+            ttlMinutes: config.EMAIL_OTP_TTL_SEC / 60,
+          },
+        }),
+      });
+
+      return { otpSessionId, otpHash, account };
+    },
+  );
+
+  const redis = RedisClient.getInstance();
+
+  await redis.set(
+    redisKeys.otpSession(otpSessionId),
+    JSON.stringify({ otpHash, accountId: account.id, name }),
+    "EX",
+    config.EMAIL_OTP_TTL_SEC,
+  );
+
+  await redis.set(
+    redisKeys.otpRequests(account.id),
+    String(1),
+    "EX",
+    config.EMAIL_OTP_REQUESTS_TTL,
+  );
+
+  await redis.set(
+    redisKeys.otpAttempts(otpSessionId),
+    String(0),
+    "EX",
+    config.EMAIL_OTP_TTL_SEC,
+  );
+
+  await redis.set(
+    redisKeys.otpCooldown(account.id),
+    String(1),
+    "EX",
+    config.EMAIL_OTP_COOLDOWN_TTL_SEC,
+  );
 
   return otpSessionId;
 };
 
-export const userLoginService = async (data: UserLoginSchemaType) => {
+export const userLoginService = async (
+  data: UserLoginSchemaType,
+  ipAddr: string,
+  userAgent: string,
+) => {
   const { email, password } = data;
   const [account] = await db
     .select()
@@ -123,6 +197,8 @@ export const userLoginService = async (data: UserLoginSchemaType) => {
       accountId: account.id,
       tokenHash: refreshTokenHash,
       expiresAt: refreshTokenExpiry,
+      ipAddr,
+      userAgent,
     });
   });
 
@@ -158,7 +234,9 @@ export const verifyEmailService = async (
     throw new BadRequestError("Email Already verified.You can proceed");
   }
 
-  const attempts = Number(await redis.get(redisKeys.otpAttempts(otpSessionId)));
+  const attempts = Number(
+    (await redis.get(redisKeys.otpAttempts(otpSessionId))) || "0",
+  );
 
   if (attempts >= config.MAX_OTP_ATTEMPTS) {
     throw new RateLimitError(
@@ -200,21 +278,39 @@ export const verifyEmailService = async (
       ipAddr,
       userAgent,
     });
+
+    await tx.insert(outboxEvents).values({
+      topic: TOPICS.USER,
+      event_name: EVENTS.USERS.ACCOUNT_VERIFIED,
+      aggregateId: account.id,
+      payload: JSON.stringify({
+        event: EVENTS.USERS.ACCOUNT_VERIFIED,
+        payload: {
+          email: account.email,
+          accountId: account.id,
+        },
+      }),
+    });
+
+    await tx.insert(outboxEvents).values({
+      topic: TOPICS.NOTIFICATION,
+      event_name: EVENTS.NOTIFICATIONS.WELCOME_MAIL,
+      aggregateId: account.id,
+      payload: JSON.stringify({
+        event: EVENTS.NOTIFICATIONS.WELCOME_MAIL,
+        paylaod: {
+          email: account.email,
+          name: sessionPayload.name,
+        },
+      }),
+    });
   });
 
   await redis.del(
     redisKeys.otpSession(otpSessionId),
     redisKeys.otpAttempts(otpSessionId),
+    redisKeys.otpCooldown(account.id),
   );
-
-  // WELCOME_EMAIL EVENT
-  await sendKafkaEvent(TOPICS.NOTIFICATION, sessionPayload.accountId, {
-    event: EVENTS.WELCOME_MAIL,
-    payload: {
-      name: sessionPayload.name,
-      email: account.email,
-    },
-  });
 
   return {
     accessToken,
@@ -228,7 +324,10 @@ export const userLogoutService = async (
 ) => {
   const refreshTokenHash = hashValue(refreshToken);
   await db
-    .delete(refreshTokens)
+    .update(refreshTokens)
+    .set({
+      revokedAt: new Date(),
+    })
     .where(
       and(
         eq(refreshTokens.accountId, accountId),
@@ -397,16 +496,16 @@ export const googleLoginService = async (googleIdToken: string) => {
   };
 };
 
-export const sendOTPService = async (email: string, name?: string) => {
+export const sendOTPService = async (email: string) => {
   const account = await findAccountByEmail(email);
   const redis = RedisClient.getInstance();
 
   const inCooldown = await redis.get(redisKeys.otpCooldown(account.id));
   if (inCooldown) {
     throw new BadRequestError(
-      `Please try after ${inCooldown}`,
+      `Please try after ${inCooldown}s`,
       "COOLDOWN_ERROR",
-      { cooldown: inCooldown },
+      { cooldown: inCooldown, units: "sec" },
     );
   }
 
@@ -420,12 +519,21 @@ export const sendOTPService = async (email: string, name?: string) => {
   const otpSessionId = generateRandomString(20);
 
   console.log(otp);
+
+  await sendKafkaEvent(TOPICS.NOTIFICATION, account.id, {
+    event: EVENTS.NOTIFICATIONS.SEND_OTP,
+    payload: {
+      email,
+      otp,
+      ttlMinutes: config.EMAIL_OTP_TTL_SEC / 60,
+    },
+  });
+
   await redis.set(
     redisKeys.otpSession(otpSessionId),
     JSON.stringify({
       otpHash,
       accountId: account.id,
-      name,
     }),
     "EX",
     config.EMAIL_OTP_TTL_SEC,
@@ -456,16 +564,6 @@ export const sendOTPService = async (email: string, name?: string) => {
     config.EMAIL_OTP_COOLDOWN_TTL_SEC,
   );
 
-  // SEND_OTP EVENT
-  await sendKafkaEvent(TOPICS.NOTIFICATION, account.id, {
-    event: EVENTS.SEND_OTP,
-    payload: {
-      email: account.email,
-      otp: otp,
-      ttlMinutes: config.EMAIL_OTP_TTL_SEC / 60,
-    },
-  });
-
   return otpSessionId;
 };
 
@@ -481,6 +579,7 @@ export const verifyOTPService = async (otpSessionId: string, otp: string) => {
   const sessionPayload: {
     accountId: string;
     otpHash: string;
+    name: string;
   } = JSON.parse(otpSession);
 
   const attempts = Number(await redis.get(redisKeys.otpAttempts(otpSessionId)));
@@ -500,6 +599,7 @@ export const verifyOTPService = async (otpSessionId: string, otp: string) => {
   await redis.del(
     redisKeys.otpSession(otpSessionId),
     redisKeys.otpAttempts(otpSessionId),
+    redisKeys.otpCooldown(sessionPayload.accountId),
   );
 
   return;
@@ -537,7 +637,7 @@ export const resetPasswordService = async (
 
   // PASSWORD_UPDATED EVENT
   await sendKafkaEvent(TOPICS.NOTIFICATION, account.id, {
-    event: EVENTS.PASSWORD_UPDATED,
+    event: EVENTS.NOTIFICATIONS.PASSWORD_UPDATED,
     payload: {
       email: account.email,
     },

@@ -59,6 +59,8 @@ export const userLoginController = asyncHandler(
     }
     const { accessToken, refreshToken } = await userLoginService(
       validation.data,
+      req.ip || "",
+      req.headers["user-agent"] || "",
     );
 
     res.cookie(config.JWT_REFRESH_TOKEN_COOKIE_NAME, refreshToken, {

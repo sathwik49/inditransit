@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import {
   pgTable,
   uuid,
@@ -7,6 +8,8 @@ import {
   timestamp,
   pgEnum,
   unique,
+  jsonb,
+  index,
 } from "drizzle-orm/pg-core";
 
 export const accountStatusEnum = pgEnum("account_status", [
@@ -30,8 +33,12 @@ export const accounts = pgTable("accounts", {
   emailVerified: boolean("email_verified").default(false).notNull(),
   lastLogin: timestamp("last_login"),
   status: accountStatusEnum("status").default("ACTIVE").notNull(),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
 });
 
 export const accountProviders = pgTable(
@@ -45,8 +52,12 @@ export const accountProviders = pgTable(
       .references(() => accounts.id, {
         onDelete: "cascade",
       }),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (table) => [unique().on(table.provider, table.providerId)],
 );
@@ -57,8 +68,10 @@ export const refreshTokens = pgTable("refresh_tokens", {
   ipAddr: text("ip_addr").notNull().default(""),
   userAgent: text("user_agent").notNull().default(""),
   expiresAt: timestamp("expires_at").notNull(),
-  revokedAt: timestamp("revoked_at"),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
 
   accountId: uuid("account_id")
     .notNull()
@@ -66,3 +79,23 @@ export const refreshTokens = pgTable("refresh_tokens", {
       onDelete: "cascade",
     }),
 });
+
+export const outboxEvents = pgTable(
+  "outbox_events",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    topic: text("topic").notNull(),
+    event_name: text("event_name").notNull(),
+    payload: jsonb("payload").notNull(),
+    aggregateId: text("aggregate_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+    processed: boolean("processed").notNull().default(false),
+  },
+  (table) => {
+    return [
+      index("unprocessed_events_idx")
+        .on(table.createdAt.asc())
+        .where(eq(table.processed, false)),
+    ];
+  },
+);

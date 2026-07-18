@@ -13,6 +13,7 @@ import {
   connectKafkaProducer,
   disconnectKafkaProducer,
 } from "./kafka/producer/producer.js";
+import { startOutBoxRelayWorker, stopOutboxRelay } from "./workers/outboxRelayWorker.js";
 
 const app = express();
 
@@ -35,6 +36,7 @@ async function startServer() {
   try {
     RedisClient.getInstance();
     await connectKafkaProducer();
+    startOutBoxRelayWorker();
     app.listen(config.PORT, () => {
       logger.info(`${config.SERVICE_NAME} is running on port ${config.PORT}`);
     });
@@ -44,6 +46,7 @@ async function startServer() {
       logger.info("Disconnected from Redis Server"),
     );
     await disconnectKafkaProducer();
+    stopOutboxRelay()
     process.exit(1);
   }
 }

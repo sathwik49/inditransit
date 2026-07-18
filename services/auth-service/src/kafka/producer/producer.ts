@@ -2,7 +2,7 @@ import { generateRandomString } from "../../utils/index.js";
 import { logger } from "../../utils/logger.js";
 import { kafka } from "../kafka.js";
 
-const producer = kafka.producer({
+export const producer = kafka.producer({
   idempotent: true,
   maxInFlightRequests: 1,
   retry: {
