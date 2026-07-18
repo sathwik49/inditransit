@@ -20,10 +20,11 @@ router.post("/login", userLoginController);
 router.post("/google-login", googleLoginController);
 router.post("/verify-email", verifyEmailController);
 router.post("/refresh-token", rotateRefreshTokenController);
+
 router.post("/logout", verifyAuth, userLogoutController);
 router.post("/resend-otp", resendOTPController);
-// router.post("/verify-otp", verifyOTPController);
 router.post("/forgot-password", forgotPasswordController);
 router.post("/reset-password", resetPasswordController);
+// router.post("/verify-otp", verifyOTPController);
 
 export default router;

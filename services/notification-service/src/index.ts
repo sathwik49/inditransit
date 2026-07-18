@@ -1,35 +1,37 @@
 import "dotenv/config";
-import { connectConsumer, consumer } from "./kafka/consumer.js";
-import { topics } from "./kafka/topics.js";
-import { eventHandler } from "./utils/eventHandler.js";
+import {
+  connectConsumer,
+  consumer,
+  disconnectConsumer,
+} from "./kafka/consumer/consumer.js";
+import { TOPICS } from "./kafka/index.js";
+import { eventHandler, registerEventHandlers } from "./utils/eventHandler.js";
 
 async function startServer() {
   try {
-    console.log("Notification Service is running");
-    consumer.on("consumer.connect", () =>
-      console.log("Connected to Kafka Server"),
-    );
-
     await connectConsumer();
-
     await consumer.subscribe({
-      topic: topics.NOTIFICATIONS,
+      topic: TOPICS.NOTIFICATION,
       fromBeginning: false,
     });
+    console.log("Consumer loop started");
+    registerEventHandlers();
 
     await consumer.run({
-      eachMessage: async ({ message }) => {
+      eachMessage: async ({ topic, partition, message }) => {
         try {
+          const key = message.key?.toString();
           const event = JSON.parse(message.value!.toString());
           await eventHandler(event);
         } catch (error) {
-          console.log("Event consumption failed");
+          console.log(`Failed to process event of topic-${topic}}` + error);
+          // Add DLQ
         }
       },
     });
   } catch (error) {
-    console.error("Kafka consumer failed", error);
-    await consumer.disconnect();
+    console.log("Error in consumer: " + error);
+    await disconnectConsumer();
     process.exit(1);
   }
 }

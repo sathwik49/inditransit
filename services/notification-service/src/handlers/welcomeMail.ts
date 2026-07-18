@@ -1,10 +1,10 @@
-import { sendEmail } from "../utils/sendEmail.js";
+import { sendMail } from "../utils/sendMail.js";
 
 export const welcomeEmailHandler = async (payload: {
   email: string;
   name: string;
 }) => {
-  await sendEmail({
+  await sendMail({
     to: payload.email,
     subject: "Welcome to IndiTransit",
     html: `

@@ -1,10 +1,11 @@
-import { sendEmail } from "../utils/sendEmail.js";
+import { sendMail } from "../utils/sendMail.js";
 
 export const sendOTPHandler = async (payload: {
   email: string;
   otp: string;
+  ttlMinutes: string;
 }) => {
-  await sendEmail({
+  await sendMail({
     to: payload.email,
     subject: "Verify your email",
     html: `
@@ -40,7 +41,7 @@ export const sendOTPHandler = async (payload: {
         </div>
 
         <p style="color:#ef4444;font-size:14px;">
-          This OTP expires in 10 minutes.
+          This OTP expires in ${payload.ttlMinutes} minutes.
         </p>
 
         <hr style="margin:32px 0;border:none;border-top:1px solid #e5e7eb;" />

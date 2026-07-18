@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, not } from "drizzle-orm";
 import { db } from "../config/db.js";
 import { accountProviders, accounts, refreshTokens } from "../db/schema.js";
 import {
@@ -24,9 +24,8 @@ import { config } from "../config/config.js";
 import { redisKeys } from "../utils/redisKeys.js";
 import { getTokens, verifyRefreshToken } from "../utils/tokens.js";
 import { verifyGoogleIdToken } from "../utils/google.js";
-import producer from "../kafka/producer.js";
-import { topics } from "../kafka/topics.js";
-import { events } from "../kafka/events.js";
+import { sendKafkaEvent } from "../kafka/producer/producer.js";
+import { EVENTS, TOPICS } from "../kafka/index.js";
 
 export const userRegistrationService = async (
   data: UserRegistrationSchemaType,
@@ -62,21 +61,6 @@ export const userRegistrationService = async (
     return account;
   });
 
-  // await producer.send({
-  //   topic: topics.USERS,
-  //   messages: [
-  //     {
-  //       value: JSON.stringify({
-  //         event: events.ACCOUNT_CREATED,
-  //         payload: {
-  //           accountId: account.id,
-  //           name,
-  //         },
-  //       }),
-  //     },
-  //   ],
-  // });
-
   const otpSessionId = await sendOTPService(account.email, name);
 
   return otpSessionId;
@@ -107,6 +91,15 @@ export const userLoginService = async (data: UserLoginSchemaType) => {
     throw new ForbiddenError("Email not verified");
   }
 
+  // const sessions = await db
+  //   .select()
+  //   .from(refreshTokens)
+  //   .where(and(eq(refreshTokens.accountId, account.id)));
+
+  // if (sessions.length >= 5) {
+  //   throw new BadRequestError("Too Many Sessions", "TOO_MANY_SESSIONS");
+  // }
+
   const { accessToken, refreshToken } = getTokens({
     accountId: account.id,
   });
@@ -136,7 +129,12 @@ export const userLoginService = async (data: UserLoginSchemaType) => {
   return { accessToken, refreshToken };
 };
 
-export const verifyEmailService = async (otpSessionId: string, otp: string) => {
+export const verifyEmailService = async (
+  otpSessionId: string,
+  otp: string,
+  ipAddr: string,
+  userAgent: string,
+) => {
   const redis = RedisClient.getInstance();
 
   const otpSession = await redis.get(redisKeys.otpSession(otpSessionId));
@@ -199,6 +197,8 @@ export const verifyEmailService = async (otpSessionId: string, otp: string) => {
       accountId: sessionPayload.accountId,
       tokenHash: refreshTokenHash,
       expiresAt: refreshTokenExpiry,
+      ipAddr,
+      userAgent,
     });
   });
 
@@ -208,18 +208,12 @@ export const verifyEmailService = async (otpSessionId: string, otp: string) => {
   );
 
   // WELCOME_EMAIL EVENT
-  await producer.send({
-    topic: topics.NOTIFICATIONS,
-    messages: [
-      {
-        value: JSON.stringify({
-          event: events.WELCOME_MAIL,
-          payload: {
-            name: sessionPayload.name,
-          },
-        }),
-      },
-    ],
+  await sendKafkaEvent(TOPICS.NOTIFICATION, sessionPayload.accountId, {
+    event: EVENTS.WELCOME_MAIL,
+    payload: {
+      name: sessionPayload.name,
+      email: account.email,
+    },
   });
 
   return {
@@ -244,7 +238,11 @@ export const userLogoutService = async (
   return;
 };
 
-export const rotateRefreshTokenService = async (refreshToken: string) => {
+export const rotateRefreshTokenService = async (
+  refreshToken: string,
+  ipAddr: string,
+  userAgent: string,
+) => {
   const accountId = verifyRefreshToken(refreshToken);
 
   const oldRefreshTokenHash = hashValue(refreshToken);
@@ -292,6 +290,8 @@ export const rotateRefreshTokenService = async (refreshToken: string) => {
       accountId,
       tokenHash: newRefreshTokenHash,
       expiresAt: expiry,
+      ipAddr,
+      userAgent,
     });
   });
 
@@ -457,19 +457,13 @@ export const sendOTPService = async (email: string, name?: string) => {
   );
 
   // SEND_OTP EVENT
-  await producer.send({
-    topic: topics.NOTIFICATIONS,
-    messages: [
-      {
-        value: JSON.stringify({
-          event: events.SEND_OTP,
-          payload: {
-            otp,
-            email,
-          },
-        }),
-      },
-    ],
+  await sendKafkaEvent(TOPICS.NOTIFICATION, account.id, {
+    event: EVENTS.SEND_OTP,
+    payload: {
+      email: account.email,
+      otp: otp,
+      ttlMinutes: config.EMAIL_OTP_TTL_SEC / 60,
+    },
   });
 
   return otpSessionId;
@@ -513,8 +507,7 @@ export const verifyOTPService = async (otpSessionId: string, otp: string) => {
 
 export const forgotPasswordService = async (email: string) => {
   const account = await findAccountByEmail(email);
-  await sendOTPService(account.email);
-  return;
+  return await sendOTPService(account.email);
 };
 
 export const resetPasswordService = async (
@@ -543,18 +536,11 @@ export const resetPasswordService = async (
     .where(eq(accounts.email, email));
 
   // PASSWORD_UPDATED EVENT
-  await producer.send({
-    topic: topics.NOTIFICATIONS,
-    messages: [
-      {
-        value: JSON.stringify({
-          event: events.PASSWORD_UPDATED,
-          payload: {
-            email,
-          },
-        }),
-      },
-    ],
+  await sendKafkaEvent(TOPICS.NOTIFICATION, account.id, {
+    event: EVENTS.PASSWORD_UPDATED,
+    payload: {
+      email: account.email,
+    },
   });
   return;
 };

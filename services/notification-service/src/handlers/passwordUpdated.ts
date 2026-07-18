@@ -1,7 +1,7 @@
-import { sendEmail } from "../utils/sendEmail.js";
+import { sendMail } from "../utils/sendMail.js";
 
 export const passwordUpdatedHandler = async (payload: { email: string }) => {
-  await sendEmail({
+  await sendMail({
     to: payload.email,
     subject: "Password Updated",
     html: `
@@ -30,7 +30,7 @@ export const passwordUpdatedHandler = async (payload: { email: string }) => {
             border-radius:6px;
           "
         >
-          ✓ Your account is now protected with the new password.
+          Your account is now protected with the new password.
         </div>
 
         <div

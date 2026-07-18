@@ -53,8 +53,9 @@ export const accountProviders = pgTable(
 
 export const refreshTokens = pgTable("refresh_tokens", {
   id: uuid("id").defaultRandom().primaryKey(),
-  tokenHash: varchar("token_hash").notNull(),
-  //Add other fields
+  tokenHash: text("token_hash").notNull(),
+  ipAddr: text("ip_addr").notNull().default(""),
+  userAgent: text("user_agent").notNull().default(""),
   expiresAt: timestamp("expires_at").notNull(),
   revokedAt: timestamp("revoked_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),

@@ -101,6 +101,8 @@ export const verifyEmailController = asyncHandler(
     const { accessToken, refreshToken } = await verifyEmailService(
       otpSessionId,
       otp,
+      req.ip || "",
+      req.headers["user-agent"] || "",
     );
 
     res.cookie(config.JWT_REFRESH_TOKEN_COOKIE_NAME, refreshToken, {
@@ -159,8 +161,11 @@ export const rotateRefreshTokenController = asyncHandler(
     if (!refreshToken) {
       throw new AuthError("No Session.Please login");
     }
-    const { newAccessToken, newRefreshToken } =
-      await rotateRefreshTokenService(refreshToken);
+    const { newAccessToken, newRefreshToken } = await rotateRefreshTokenService(
+      refreshToken,
+      req.ip || "",
+      req.headers["user-agent"] || "",
+    );
 
     res.cookie(config.JWT_REFRESH_TOKEN_COOKIE_NAME, newRefreshToken, {
       httpOnly: true,
@@ -280,7 +285,16 @@ export const forgotPasswordController = asyncHandler(
   async (req: Request, res: Response, next: NextFunction) => {
     const { email } = req.body;
 
-    await forgotPasswordService(email);
+    const otpSessionId = await forgotPasswordService(email);
+
+    res.cookie(config.OTP_SESSION_COOKIE_KEY, otpSessionId, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: config.NODE_ENV === "production",
+      expires: new Date(
+        Date.now() + parseInt(config.OTP_SESSION_COOKIE_EXPIRY_MIN) * 60 * 1000,
+      ),
+    });
 
     return res.status(200).json(
       buildResponse({

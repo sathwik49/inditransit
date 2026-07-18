@@ -1,21 +1,24 @@
 import { passwordUpdatedHandler } from "../handlers/passwordUpdated.js";
 import { sendOTPHandler } from "../handlers/sendOTP.js";
 import { welcomeEmailHandler } from "../handlers/welcomeMail.js";
-import { events, EventType } from "../kafka/events.js";
+import { EVENTS } from "../kafka/index.js";
 
-export const eventHandler = async (event: {
-  event: EventType;
-  payload: any;
-}) => {
-  const handler = eventHandlersMap[event.event];
-  if (!handler) return;
-  await handler(event.payload);
+type HandlerFn = (payload: any) => Promise<void> | void;
+
+export const eventMap: Record<string, HandlerFn> = {};
+
+export const registerHandler = (eventName: string, handler: HandlerFn) => {
+  eventMap[eventName] = handler;
 };
 
-export const eventHandlersMap: Partial<
-  Record<EventType, (payload: any) => Promise<void>>
-> = {
-  [events.SEND_OTP]: sendOTPHandler,
-  [events.WELCOME_MAIL]: welcomeEmailHandler,
-  [events.PASSWORD_UPDATED]: passwordUpdatedHandler,
+export const registerEventHandlers = () => {
+  registerHandler(EVENTS.SEND_OTP, sendOTPHandler);
+  registerHandler(EVENTS.SEND_OTP, welcomeEmailHandler);
+  registerHandler(EVENTS.PASSWORD_UPDATED, passwordUpdatedHandler);
+};
+
+export const eventHandler = async (event: any) => {
+  const handler = eventMap[event.event];
+  if (!handler) return;
+  await handler(event.payload);
 };

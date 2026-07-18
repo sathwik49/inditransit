@@ -1,7 +1,7 @@
 import { config } from "../config/config.js";
 import sgMail from "../config/sendGrid.js";
 
-export const sendEmail = async ({
+export const sendMail = async ({
   to,
   subject,
   html,
@@ -11,8 +11,8 @@ export const sendEmail = async ({
   html: string;
 }) => {
   await sgMail.send({
-    to,
     from: config.SENDGRID_FROM_EMAIL,
+    to,
     subject,
     html,
   });
