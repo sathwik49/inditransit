@@ -13,7 +13,7 @@ import {
   connectKafkaProducer,
   disconnectKafkaProducer,
 } from "./kafka/producer/producer.js";
-import { startOutBoxRelayWorker, stopOutboxRelay } from "./workers/outboxRelayWorker.js";
+import { startOutBoxRelayWorker, stopOutboxRelay } from "./workers/outBoxRelayWorker.js";
 
 const app = express();
 

@@ -3,8 +3,13 @@ import { config } from "../config/config.js";
 import { AuthError } from "./error.js";
 
 export const getTokens = (payload: any) => {
-  const accessToken = jwt.sign(payload, config.JWT_ACCESS_TOKEN_SECRET, {
+  const accessTokenPrivateKey = Buffer.from(
+    config.JWT_ACCESS_TOKEN_PRIVATE_KEY,
+    "base64",
+  ).toString("utf-8");
+  const accessToken = jwt.sign(payload, accessTokenPrivateKey, {
     expiresIn: config.JWT_ACCESS_TOKEN_EXPIRY,
+    algorithm: "RS256",
   });
   const refreshToken = jwt.sign(payload, config.JWT_REFRESH_TOKEN_SECRET, {
     expiresIn: config.JWT_REFRESH_TOKEN_EXPIRY,
@@ -38,9 +43,13 @@ export const verifyRefreshToken = (token: string) => {
 
 export const verifyAccessToken = (token: string) => {
   try {
+    const accessTokenPublicKey = Buffer.from(
+      config.JWT_ACCESS_TOKEN_PUBLIC_KEY,
+      "base64",
+    ).toString("utf-8");
     const { accountId } = jwt.verify(
       token,
-      config.JWT_ACCESS_TOKEN_SECRET,
+      accessTokenPublicKey,
     ) as JwtTokenPayload;
     return accountId;
   } catch (err) {
