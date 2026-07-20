@@ -1,5 +1,5 @@
-import { db } from "../config/db.js";
-import { users } from "../db/schema.js";
+import { db } from "../../config/db.js";
+import { users } from "../../db/schema.js";
 
 export const accountCreatedHandler = async (payload: {
   accountId: string;

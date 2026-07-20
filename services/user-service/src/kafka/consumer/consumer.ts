@@ -27,12 +27,11 @@ export const disconnectConsumer = async () => {
 };
 
 export const startUserServiceConsumer = async () => {
-  await connectConsumer();
   await consumer.subscribe({ topic: TOPICS.USER, fromBeginning: false });
   logger.info("Consumer loop started");
   registerEventHandlers();
 
-  await consumer.run({
+  consumer.run({
     eachMessage: async ({ topic, partition, message }) => {
       try {
         const key = message.key?.toString();

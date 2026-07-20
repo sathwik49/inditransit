@@ -63,7 +63,7 @@ export const passengers = pgTable("passengers", {
 
 export const preferences = pgTable("preferences", {
   id: uuid("id").defaultRandom().primaryKey(),
-  berth: preferenceBerthEnum(),
+  berth: preferenceBerthEnum("berth"),
   coach: text("coach"),
 
   createdAt: timestamp("created_at", { withTimezone: true })
@@ -73,12 +73,9 @@ export const preferences = pgTable("preferences", {
     .notNull()
     .defaultNow(),
 
-  passengerId: uuid("passenger_id")
-    .notNull()
-    .references(() => passengers.id, {
-      onDelete: "cascade",
-    }),
-  userId: uuid("user_id")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
+  passengerId: uuid("passenger_id").references(() => passengers.id, {
+    onDelete: "cascade",
+  }),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+  // Add Constraint on checking userId,passengerId - any one of them should be present
 });

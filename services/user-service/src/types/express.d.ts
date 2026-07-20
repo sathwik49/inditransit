@@ -3,9 +3,10 @@ interface UserType {
   accountId: string;
   email: string;
   name: string;
-  age: string;
-  mobile: string;
-  gender: "MALE" | "FEMALE";
+  age: string | null;
+  mobile: string | null;
+  gender: "MALE" | "FEMALE" | null;
+  onBoardingStatus: "PENDING" | "COMPLETED";
   createdAt: Date;
   updatedAt: Date;
 }

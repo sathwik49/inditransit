@@ -1,5 +1,5 @@
-import { accountCreatedHandler } from "../handlers/accountCreated.js";
-import { accountVerified } from "../handlers/accountVerified.js";
+import { accountCreatedHandler } from "../kafka/handlers/accountCreated.js";
+import { accountVerified } from "../kafka/handlers/accountVerified.js";
 import { EVENTS } from "../kafka/index.js";
 
 type HandlerFn = (payload: any) => Promise<void> | void;
