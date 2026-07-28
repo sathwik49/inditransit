@@ -1,0 +1,16 @@
+export const TOPICS = {
+  NOTIFICATION: "notifications",
+  USER: "users",
+};
+
+export const EVENTS = {
+  NOTIFICATIONS: {
+    SEND_OTP: "SEND_OTP",
+    WELCOME_MAIL: "SEND_WELCOME_MAIL",
+    PASSWORD_UPDATED: "PASSWORD_UPDATED",
+  },
+  USERS: {
+    ACCOUNT_CREATED: "ACCOUNT_CREATED",
+    ACCOUNT_VERIFIED: "ACCOUNT_VERIFIED",
+  },
+};
