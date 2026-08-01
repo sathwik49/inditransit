@@ -1,0 +1,18 @@
+import { getEnv } from "../utils/getEnv.js";
+
+export const config = {
+  NODE_ENV: getEnv("NODE_ENV"),
+  PORT: getEnv("PORT"),
+  ALLOWED_ORIGINS: getEnv("ALLOWED_ORIGINS"),
+  SERVICE_NAME: getEnv("SERVICE_NAME"),
+
+  REDIS_URL: getEnv("REDIS_URL"),
+  DATABASE_URL: getEnv("DATABASE_URL"),
+
+  KAFKA_CLIENT_ID: getEnv("KAFKA_CLIENT_ID"),
+  KAFKA_BROKER_URL: getEnv("KAFKA_BROKER_URL"),
+  KAFKA_GROUP_ID: getEnv("KAFKA_GROUP_ID"),
+
+  JWT_ACCESS_TOKEN_PRIVATE_KEY: getEnv("JWT_ACCESS_TOKEN_PRIVATE_KEY"),
+  JWT_ACCESS_TOKEN_PUBLIC_KEY: getEnv("JWT_ACCESS_TOKEN_PUBLIC_KEY"),
+};

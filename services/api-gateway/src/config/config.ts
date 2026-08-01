@@ -1,0 +1,19 @@
+import { getEnv } from "../utils/getEnv.js";
+
+export const config = {
+  NODE_ENV: getEnv("NODE_ENV"),
+  PORT: getEnv("PORT"),
+  SERVICE_NAME: getEnv("SERVICE_NAME"),
+  BASE_PATH: getEnv("BASE_PATH"),
+
+  AUTH_SERVICE_URL: getEnv("AUTH_SERVICE_URL"),
+  USER_SERVICE_URL: getEnv("USER_SERVICE_URL"),
+  // SEARCH_SERVICE_URL: getEnv("SEARCH_SERVICE_URL"),
+  // BOOKING_SERVICE_URL: getEnv("BOOKING_SERVICE_URL"),
+  // INVENTORY_SERVICE_URL: getEnv("INVENTORY_SERVICE_URL"),
+  // PAYMENT_SERVICE_URL: getEnv("PAYMENT_SERVICE_URL"),
+
+  REDIS_URL: getEnv("REDIS_URL"),
+
+  JWT_ACCESS_TOKEN_PUBLIC_KEY: getEnv("JWT_ACCESS_TOKEN_PUBLIC_KEY"),
+};

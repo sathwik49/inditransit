@@ -16,8 +16,10 @@ export const berthEnum = pgEnum("berth", [
   "LOWER",
   "MIDDLE",
   "UPPER",
-  "SIDE LOWER",
-  "SIDE UPPER",
+  "SIDE_LOWER",
+  "SIDE_UPPER",
+  "CC",
+  "2S",
 ]);
 
 export const dayOfWeekEnum = pgEnum("day_of_week", [

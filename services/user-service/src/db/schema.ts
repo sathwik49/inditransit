@@ -11,8 +11,8 @@ export const preferenceBerthEnum = pgEnum("preference_berth_enum", [
   "LOWER",
   "MIDDLE",
   "UPPER",
-  "SIDE LOWER",
-  "SIDE UPPER",
+  "SIDE_LOWER",
+  "SIDE_UPPER",
 ]);
 
 export const genderEnum = pgEnum("gender_enum", ["MALE", "FEMALE"]);
